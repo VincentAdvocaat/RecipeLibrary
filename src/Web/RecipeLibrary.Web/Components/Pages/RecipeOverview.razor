@@ -77,6 +77,11 @@
             }
         </div>
 
+        @if (_shareMode)
+        {
+            <p class="mb-4 text-sm text-gray-600">@L["Household.Share.SyncNotice"]</p>
+        }
+
         @if (_statusMessage is not null)
         {
             <p role="status" class="mb-4 text-sm text-green-700" data-testid="@UiTestIds.RecipeSelectionStatus">@_statusMessage</p>

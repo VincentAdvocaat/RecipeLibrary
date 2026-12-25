@@ -16,6 +16,24 @@ public sealed partial class EfRecipeRepository
         return ids.ToHashSet();
     }
 
+    private async Task SyncHouseholdCopyAsync(string userId, Recipe source, CancellationToken ct)
+    {
+        // A public link can also produce personal copies with this source ID.
+        var copy = await AccessibleRecipes(dbContext, userId)
+            .AsNoTracking()
+            .Where(r => r.HouseholdId != null && r.OwnerUserId == userId && r.SharedFromRecipeId == source.Id)
+            .SingleOrDefaultAsync(ct);
+        if (copy is null)
+        {
+            return;
+        }
+
+        DetachTrackedRecipeGraph(copy.Id);
+        dbContext.Recipes.Attach(copy);
+        source.CopyContentTo(copy, source.UpdatedAt);
+        await ReplaceChildrenAsync(copy, ct);
+    }
+
     public Task<ShareRecipesWithHouseholdResult> ShareAsync(
         string userId, Guid householdId, IReadOnlyList<Guid> recipeIds, CancellationToken ct) =>
         dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>

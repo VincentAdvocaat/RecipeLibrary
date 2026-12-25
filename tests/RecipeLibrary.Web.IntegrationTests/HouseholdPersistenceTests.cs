@@ -110,6 +110,89 @@ public sealed class HouseholdPersistenceTests(SqlContainerFixture fixture)
     }
 
     [Fact]
+    public async Task PersonalEditsSyncOnlyToTheLinkedCopyInTheCurrentHousehold()
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var db = services.GetRequiredService<RecipeDbContext>();
+        var owner = Guid.NewGuid().ToString();
+        var manager = Guid.NewGuid().ToString();
+        db.Users.AddRange(new ApplicationUser { Id = owner }, new ApplicationUser { Id = manager });
+        var household = new Household { Id = Guid.NewGuid(), Name = "Sync", ManagerUserId = manager };
+        db.HouseholdMembers.AddRange(
+            new HouseholdMember { Household = household, UserId = owner },
+            new HouseholdMember { Household = household, UserId = manager });
+        var source = new Recipe
+        {
+            Id = Guid.NewGuid(),
+            OwnerUserId = owner,
+            Title = new RecipeTitle("Soup"),
+            Ingredients = [new Ingredient { Id = Guid.NewGuid(), Name = "Carrot" }],
+            InstructionSteps = [new InstructionStep { Id = Guid.NewGuid(), StepNumber = 1, Text = "Chop." }],
+        };
+        var privateCopy = source.CopyFor(manager);
+        privateCopy.SharedFromRecipeId = source.Id;
+        db.Recipes.AddRange(source, privateCopy);
+        await db.SaveChangesAsync();
+
+        var sharing = services.GetRequiredService<IHouseholdRecipeRepository>();
+        var recipes = services.GetRequiredService<IRecipeRepository>();
+        await sharing.ShareAsync(owner, household.Id, [source.Id], default);
+        var copy = Assert.Single(await sharing.GetHouseholdListAsync(manager, household.Id, null, null, default));
+        var ratings = services.GetRequiredService<IRecipeRatingRepository>();
+        Assert.True(await ratings.TrySetRatingAsync(manager, copy.Id, 4));
+
+        var edit = ActivatorUtilities.CreateInstance<UpdateRecipeCommandHandler>(services, new FixedCurrentUser(owner));
+        var image = $"/api/recipe-images/{Guid.NewGuid():D}.jpg";
+        await edit.HandleAsync(new UpdateRecipeCommand
+        {
+            RecipeId = source.Id,
+            Title = "Tomato soup",
+            Servings = 4,
+            ImageUrl = image,
+            SourceUrl = "https://example.com/soup",
+            Ingredients = [new() { Name = "Tomaten", Quantity = 2, Unit = "Piece", Preparation = "diced" }],
+            InstructionSteps = [new() { StepNumber = 1, Text = "Simmer." }],
+        });
+
+        var updated = (await recipes.GetByIdAsync(manager, copy.Id))!;
+        Assert.Equal(source.Id, updated.SharedFromRecipeId);
+        Assert.Equal("Tomato soup", updated.Title.Value);
+        Assert.Equal(4, updated.Servings);
+        Assert.Equal(image, updated.ImageUrl);
+        Assert.True(await recipes.IsRecipeImageAccessibleAsync(manager, Path.GetFileName(image)));
+        Assert.Equal("https://example.com/soup", updated.SourceUrl);
+        var ingredient = Assert.Single(updated.Ingredients);
+        Assert.Equal("diced", ingredient.Preparation);
+        Assert.Equal(2m, ingredient.Quantity!.Value.Value);
+        Assert.Equal("Simmer.", Assert.Single(updated.InstructionSteps).Text);
+        Assert.Equal(4, Assert.Single(updated.Ratings).Stars);
+        Assert.Equal("Soup", (await recipes.GetByIdAsync(manager, privateCopy.Id))!.Title.Value);
+
+        await edit.HandleAsync(new UpdateRecipeCommand
+        {
+            RecipeId = source.Id,
+            Title = "Cold soup",
+            Ingredients = [new() { Name = "Tomaten" }],
+        });
+        updated = (await recipes.GetByIdAsync(manager, copy.Id))!;
+        Assert.Null(updated.ImageUrl);
+        Assert.Empty(updated.InstructionSteps);
+        updated.Title = new RecipeTitle("Household edit");
+        await recipes.UpdateAsync(manager, updated);
+        Assert.Equal("Cold soup", (await recipes.GetByIdAsync(owner, source.Id))!.Title.Value);
+
+        Assert.True(await services.GetRequiredService<IHouseholdRepository>().LeaveAsync(owner, default));
+        await edit.HandleAsync(new UpdateRecipeCommand
+        {
+            RecipeId = source.Id,
+            Title = "Private edit",
+            Ingredients = [new() { Name = "Tomaten" }],
+        });
+        Assert.Equal("Household edit", (await recipes.GetByIdAsync(manager, copy.Id))!.Title.Value);
+    }
+
+    [Fact]
     public async Task HouseholdCopiesDeduplicateAndMembersRateIndependently()
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
