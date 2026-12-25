@@ -65,43 +65,55 @@ public sealed class Recipe
 
     public Recipe CopyFor(string ownerUserId)
     {
-        var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
-        return new Recipe
+        var copy = new Recipe
         {
-            Id = id,
+            Id = Guid.NewGuid(),
             OwnerUserId = ownerUserId,
-            Title = Title,
-            Description = Description,
-            SourceUrl = SourceUrl,
-            ImageUrl = ImageUrl,
-            PreparationMinutes = PreparationMinutes,
-            CookingMinutes = CookingMinutes,
-            Category = Category,
-            Difficulty = Difficulty,
-            Servings = Servings,
             CreatedAt = now,
-            UpdatedAt = now,
-            ModerationStatus = ModerationStatus,
-            ModeratedAt = ModeratedAt,
-            ModerationSummary = ModerationSummary,
-            Ingredients = Ingredients.Select(ingredient => new Ingredient
-            {
-                Id = Guid.NewGuid(),
-                RecipeId = id,
-                IngredientId = ingredient.IngredientId,
-                Name = ingredient.Name,
-                Preparation = ingredient.Preparation,
-                Quantity = ingredient.Quantity,
-                Unit = ingredient.Unit,
-            }).ToList(),
-            InstructionSteps = InstructionSteps.Select(step => new InstructionStep
-            {
-                Id = Guid.NewGuid(),
-                RecipeId = id,
-                StepNumber = step.StepNumber,
-                Text = step.Text,
-            }).ToList(),
         };
+        CopyContentTo(copy, now);
+        return copy;
+    }
+
+    public void CopyContentTo(Recipe target, DateTimeOffset updatedAt)
+    {
+        target.Title = Title;
+        target.Description = Description;
+        target.SourceUrl = SourceUrl;
+        target.ImageUrl = ImageUrl;
+        target.PreparationMinutes = PreparationMinutes;
+        target.CookingMinutes = CookingMinutes;
+        target.Category = Category;
+        target.Difficulty = Difficulty;
+        target.Servings = Servings;
+        target.UpdatedAt = updatedAt;
+
+        // An edit to the original must not lift a restriction on the household copy.
+        if (target.ModerationStatus is not (ModerationStatus.Rejected or ModerationStatus.NeedsReview)
+            || ModerationStatus == ModerationStatus.Rejected)
+        {
+            target.ModerationStatus = ModerationStatus;
+            target.ModeratedAt = ModeratedAt;
+            target.ModerationSummary = ModerationSummary;
+        }
+
+        target.Ingredients = Ingredients.Select(ingredient => new Ingredient
+        {
+            Id = Guid.NewGuid(),
+            RecipeId = target.Id,
+            IngredientId = ingredient.IngredientId,
+            Name = ingredient.Name,
+            Preparation = ingredient.Preparation,
+            Quantity = ingredient.Quantity,
+            Unit = ingredient.Unit,
+        }).ToList();
+        target.InstructionSteps = InstructionSteps.Select(step => new InstructionStep
+        {
+            Id = Guid.NewGuid(),
+            RecipeId = target.Id,
+            StepNumber = step.StepNumber,
+            Text = step.Text,
+        }).ToList();
     }
 }

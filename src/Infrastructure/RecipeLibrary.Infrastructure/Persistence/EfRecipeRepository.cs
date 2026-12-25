@@ -150,7 +150,7 @@ public sealed partial class EfRecipeRepository(RecipeDbContext dbContext)
         await strategy.ExecuteAsync(async () =>
         {
             await using var transaction = dbContext.Database.CurrentTransaction is null
-                ? await dbContext.Database.BeginTransactionAsync(ct) : null;
+                ? await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct) : null;
             try
             {
                 var updated = await AccessibleRecipes(dbContext, ownerUserId)
@@ -177,14 +177,11 @@ public sealed partial class EfRecipeRepository(RecipeDbContext dbContext)
                     return;
                 }
 
-                await dbContext.RecipeIngredients
-                    .Where(x => x.RecipeId == recipe.Id)
-                    .ExecuteDeleteAsync(ct);
-                await dbContext.InstructionSteps
-                    .Where(x => x.RecipeId == recipe.Id)
-                    .ExecuteDeleteAsync(ct);
-                dbContext.RecipeIngredients.AddRange(recipe.Ingredients);
-                dbContext.InstructionSteps.AddRange(recipe.InstructionSteps);
+                await ReplaceChildrenAsync(recipe, ct);
+                if (recipe.HouseholdId is null)
+                {
+                    await SyncHouseholdCopyAsync(ownerUserId, recipe, ct);
+                }
 
                 await dbContext.SaveChangesAsync(ct);
                 if (transaction is not null) await transaction.CommitAsync(ct);
@@ -197,6 +194,18 @@ public sealed partial class EfRecipeRepository(RecipeDbContext dbContext)
                 throw;
             }
         });
+    }
+
+    private async Task ReplaceChildrenAsync(Recipe recipe, CancellationToken ct)
+    {
+        await dbContext.RecipeIngredients
+            .Where(x => x.RecipeId == recipe.Id)
+            .ExecuteDeleteAsync(ct);
+        await dbContext.InstructionSteps
+            .Where(x => x.RecipeId == recipe.Id)
+            .ExecuteDeleteAsync(ct);
+        dbContext.RecipeIngredients.AddRange(recipe.Ingredients);
+        dbContext.InstructionSteps.AddRange(recipe.InstructionSteps);
     }
 
     public async Task DeleteAsync(string ownerUserId, Guid id, CancellationToken ct = default)

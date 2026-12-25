@@ -415,6 +415,7 @@
   <data name="Household.Recipes.NoResults" xml:space="preserve"><value>Geen recepten gevonden.</value></data>
   <data name="Household.Pantry.Intro" xml:space="preserve"><value>Voeg ingrediënten toe die jullie meestal in huis hebben. Die worden overgeslagen als je huishoudrecepten aan je boodschappenlijst toevoegt.</value></data>
   <data name="Household.Share.Start" xml:space="preserve"><value>Delen met huishouden</value></data>
+  <data name="Household.Share.SyncNotice" xml:space="preserve"><value>Als je een gedeeld recept in je eigen bibliotheek opslaat, vervangt het de versie in je huishouden.</value></data>
   <data name="Household.Share.AlreadyShared" xml:space="preserve"><value>Al gedeeld</value></data>
   <data name="Household.Share.SelectAll" xml:space="preserve"><value>Selecteer alles</value></data>
   <data name="Household.Share.SelectOneResult" xml:space="preserve"><value>Selecteer 1 resultaat</value></data>

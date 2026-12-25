@@ -415,6 +415,7 @@
   <data name="Household.Recipes.NoResults" xml:space="preserve"><value>No recipes found.</value></data>
   <data name="Household.Pantry.Intro" xml:space="preserve"><value>Add ingredients you usually have at home. These are skipped when you add household recipes to your shopping list.</value></data>
   <data name="Household.Share.Start" xml:space="preserve"><value>Share with household</value></data>
+  <data name="Household.Share.SyncNotice" xml:space="preserve"><value>Saving a shared recipe in your personal library replaces the version in your household.</value></data>
   <data name="Household.Share.AlreadyShared" xml:space="preserve"><value>Already shared</value></data>
   <data name="Household.Share.SelectAll" xml:space="preserve"><value>Select all</value></data>
   <data name="Household.Share.SelectOneResult" xml:space="preserve"><value>Select 1 result</value></data>
